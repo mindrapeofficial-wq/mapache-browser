@@ -166,6 +166,14 @@ jobs:
         working-directory: zen
         run: sh scripts/download-language-packs.sh > /tmp/idiomas.log 2>&1 || { tail -50 /tmp/idiomas.log; exit 1; }
 
+      - name: Clave de Navegacion segura (opcional)
+        env:
+          CLAVE: ${{ secrets.SAFEBROWSING_API_KEY }}
+        run: |
+          if [ -z "$CLAVE" ]; then echo "::notice::Sin SAFEBROWSING_API_KEY: Mapache no avisara de webs peligrosas"; exit 0; fi
+          mkdir -p ~/.zen-keys && chmod 700 ~/.zen-keys
+          printf '%s' "$CLAVE" > ~/.zen-keys/safebrowsing.dat
+
       - name: Compilar
         id: compilar
         timeout-minutes: 285
@@ -216,6 +224,17 @@ jobs:
           retention-days: 14
           compression-level: 0
           if-no-files-found: error
+
+      - name: Quitar la clave del registro
+        if: failure()
+        env:
+          CLAVE: ${{ secrets.SAFEBROWSING_API_KEY }}
+        run: |
+          if [ -n "$CLAVE" ]; then
+            for f in zen/engine/obj-*/config.log zen/engine/mozconfig; do
+              if [ -f "$f" ]; then python3 -c 'import os,sys;p=sys.argv[1];d=open(p,"rb").read();open(p,"wb").write(d.replace(os.environ["CLAVE"].encode(),b"***"))' "$f"; fi
+            done
+          fi
 
       - name: Subir registro de configuracion si falla
         if: failure()
