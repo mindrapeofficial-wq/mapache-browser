@@ -2,7 +2,8 @@
 # Compila Mapache para Windows en un Ubuntu 24.04 limpio. Cada paso acabado deja una marca en
 # $W/hecho, asi que se puede volver a lanzar y sigue donde se quedo. Licencia MPL 2.0.
 set -eo pipefail
-W=${W:-/work}; ZEN_TAG=1.27.1b; ZEN_COMMIT=74e8945911ee5bbbda32d31e25c6ca128751d024
+DISCO=/work; W=/home/mapache  # clang-cl toma las rutas que empiezan por /w como una opcion
+ ZEN_TAG=1.27.1b; ZEN_COMMIT=74e8945911ee5bbbda32d31e25c6ca128751d024
 if [ "$(id -u)" = 0 ]; then
   export DEBIAN_FRONTEND=noninteractive
   if [ ! -f /raiz-lista ]; then
@@ -11,12 +12,14 @@ if [ "$(id -u)" = 0 ]; then
       python3-requests python3-toml dos2unix yasm nasm build-essential m4 uuid uuid-dev lld llvm clang autoconf automake bison cabextract cmake flex gawk \
       gcc-multilib jq libbz2-dev libexpat1-dev libffi-dev libssl-dev libtool libxml2-dev msitools ninja-build p7zip-full pkg-config rsync unzip zip \
       zlib1g-dev zstd aria2 libnss3-tools libgtk-3-dev libdbus-1-dev libdrm-dev libasound2-dev libpulse-dev libx11-xcb-dev libxt-dev
+    mkdir -p "$W"
     id mapache 2>/dev/null || useradd -m -d "$W/home" -s /bin/bash mapache
     echo 'mapache ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/mapache
     touch /raiz-lista
   fi
+  mkdir -p "$W"; mountpoint -q "$W" || mount --bind "$DISCO" "$W"
   chown mapache "$W"; install -d -o mapache "$W/home" "$W/hecho"
-  exec sudo -u mapache -H env W="$W" bash "$0"
+  exec sudo -u mapache -H bash "$0"
 fi
 export HOME=$W/home CI=true SURFER_COMPAT=x86_64 SURFER_PLATFORM=win32 CARGO_INCREMENTAL=0 TMPDIR=$W/tmp PATH="$W/node/bin:$W/home/.cargo/bin:$PATH"
 mkdir -p "$TMPDIR"; cd "$W"

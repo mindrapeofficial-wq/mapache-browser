@@ -137,7 +137,6 @@ THEME = """nsZenThemePicker.getTheme(this.isPrivateWindow ? [] : [
         { c: [66, 8, 128], isCustom: false, algorithm: "floating", isPrimary: true, lightness: 50, position: { x: 171, y: 160 }, type: "explicit-lightness" },
         { c: [122, 18, 252], isCustom: false, algorithm: "floating", isPrimary: false, lightness: 99, position: { x: 171, y: 158 }, type: "explicit-lightness" },
       ], 0.9)"""
-POLICIES = {"policies": {"DisableTelemetry": True, "DisableDefaultBrowserAgent": True, "OverrideFirstRunPage": "", "OverridePostUpdatePage": ""}}
 
 
 def fuente(zen):
@@ -160,7 +159,8 @@ def fuente(zen):
     # que es comun con Firefox y exige ejecutables firmados
     shutil.copy(ROOT / "actualizaciones/clave-publica.der", zen / "build/signing/public_key.der")
     with open(zen / "configs/common/mozconfig", "a", encoding="utf8", newline="\n") as f:
-        f.write("\nac_add_options --disable-maintenance-service\n")
+        f.write("\nac_add_options --disable-maintenance-service\nac_add_options --disable-default-browser-agent\n")
+    edit(zen / "src/build/moz-build.patch", ('"updates.zen-browser.app"', f'"{UPDATES}"'))  # Zen fija aqui su servidor
     # ajustes por defecto
     edit(zen / "prefs/zen/theme.yaml", ('- name: zen.theme.accent-color\n  value: "AccentColor"', f'- name: zen.theme.accent-color\n  value: "{ACCENT}"'))
     edit(zen / "prefs/zen/view.yaml", ("- name: zen.view.window.scheme\n  value: 2", "- name: zen.view.window.scheme\n  value: 0"))
@@ -193,9 +193,6 @@ def fuente(zen):
          ("gZenFolders.createFolder(tabsToGroup", "tabsToGroup.length && gZenFolders.createFolder(tabsToGroup"), ('label: "zen basics"', f'label: "{NAME}"'))
     with open(src / "about/zen-about.css", "ab") as f:
         f.write(b"\n" + (ROOT / "diseno/zen-about.css").read_bytes())
-    # directivas: sin telemetria ni paginas de Zen. El importador copia este archivo a engine/build/mapache
-    (zen / "src/build/mapache").mkdir(parents=True, exist_ok=True)
-    (zen / "src/build/mapache/policies.json").write_text(json.dumps(POLICIES, indent=2) + "\n")
     texts(zen / "locales")
     print("fuente: listo")
 
@@ -208,13 +205,6 @@ def motor(zen):
     sub(b / "pref/firefox-branding.js", r'"https://(?:www\.)?zen-browser\.app/[^"]*"', '""', 5)
     sub(b / "branding.nsi", r'"https://(?:zen-browser\.app|github\.com/zen-browser/desktop)[^"]*"', f'"{WEB}"', 4)
     sub(b / "firefox.VisualElementsManifest.xml", r"BackgroundColor='[^']*'", f"BackgroundColor='{DARK}'")
-    if not (e / "build/mapache/policies.json").exists():
-        raise SystemExit("el importador no ha copiado policies.json")
-    f = e / "build/moz.build"
-    if "mapache/policies.json" not in f.read_text("utf8"):
-        f.write_text(f.read_text("utf8") + '\nFINAL_TARGET_FILES.distribution += ["mapache/policies.json"]\n', "utf8", newline="\n")
-    if "@RESPATH@/distribution/*" not in (e / "browser/installer/package-manifest.in").read_text("utf8"):
-        raise SystemExit("Firefox ha cambiado: el paquete ya no incluye distribution/")
     for ftl in ("brand.ftl", "brand.properties"):
         t = (b / "locales/en-US" / ftl).read_text("utf8")
         if NAME not in t or re.search(r"(?m)=\s*Zen", t): raise SystemExit(f"marca incorrecta en {ftl}")
