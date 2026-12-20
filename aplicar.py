@@ -11,6 +11,7 @@ NAME, VENDOR, BIN = "Mapache", "Phaedra", "mapache"
 DARK, ACCENT = "#390348", "#7A12FC"
 REPO = "mindrapeofficial-wq/mapache-browser"
 WEB = f"https://github.com/{REPO}"
+UPDATES = "mapache.fluxplayable.com"  # va dentro del programa: no cambiar una vez repartido
 
 
 def edit(path, *pairs, count=1):
@@ -136,13 +137,13 @@ THEME = """nsZenThemePicker.getTheme(this.isPrivateWindow ? [] : [
         { c: [66, 8, 128], isCustom: false, algorithm: "floating", isPrimary: true, lightness: 50, position: { x: 171, y: 160 }, type: "explicit-lightness" },
         { c: [122, 18, 252], isCustom: false, algorithm: "floating", isPrimary: false, lightness: 99, position: { x: 171, y: 158 }, type: "explicit-lightness" },
       ], 0.9)"""
-POLICIES = {"policies": {"DisableAppUpdate": True, "DisableTelemetry": True, "OverrideFirstRunPage": "", "OverridePostUpdatePage": ""}}
+POLICIES = {"policies": {"DisableTelemetry": True, "DisableDefaultBrowserAgent": True, "OverrideFirstRunPage": "", "OverridePostUpdatePage": ""}}
 
 
 def fuente(zen):
     # nombres y datos de compilacion
     cfg = json.loads((zen / "surfer.json").read_text("utf8"))
-    cfg.update(name=NAME, vendor=VENDOR, appId=BIN, binaryName=BIN, updateHostname="mapache.invalid")  # sin servidor de actualizaciones propio todavia
+    cfg.update(name=NAME, vendor=VENDOR, appId=BIN, binaryName=BIN, updateHostname=UPDATES)
     rel = cfg["brands"]["release"]
     rel.update(backgroundColor=DARK, brandShorterName=NAME, brandShortName=NAME, brandFullName=NAME)
     rel["release"]["github"]["repo"] = REPO
@@ -155,6 +156,11 @@ def fuente(zen):
     edit(zen / "src/toolkit/moz-configure.patch", ('+    default="Zen Team",', f'+    default="{VENDOR}",'), ('+    default="zen",', f'+    default="{BIN}",'),
          ('+    default="app.zen-browser",', '+    default="es.phaedra.mapache",'), ('+        return "zen"', f'+        return "{BIN}"'))
     edit(zen / "src/browser/installer/windows/nsis/uninstaller-nsi.patch", ("https://links.zen-browser.app/uninstall-feedback?osversion=", f"{WEB}?osversion="))
+    # actualizaciones: solo se aceptan las firmadas con nuestra clave. Sin el servicio de mantenimiento,
+    # que es comun con Firefox y exige ejecutables firmados
+    shutil.copy(ROOT / "actualizaciones/clave-publica.der", zen / "build/signing/public_key.der")
+    with open(zen / "configs/common/mozconfig", "a", encoding="utf8", newline="\n") as f:
+        f.write("\nac_add_options --disable-maintenance-service\n")
     # ajustes por defecto
     edit(zen / "prefs/zen/theme.yaml", ('- name: zen.theme.accent-color\n  value: "AccentColor"', f'- name: zen.theme.accent-color\n  value: "{ACCENT}"'))
     edit(zen / "prefs/zen/view.yaml", ("- name: zen.view.window.scheme\n  value: 2", "- name: zen.view.window.scheme\n  value: 0"))
@@ -187,7 +193,7 @@ def fuente(zen):
          ("gZenFolders.createFolder(tabsToGroup", "tabsToGroup.length && gZenFolders.createFolder(tabsToGroup"), ('label: "zen basics"', f'label: "{NAME}"'))
     with open(src / "about/zen-about.css", "ab") as f:
         f.write(b"\n" + (ROOT / "diseno/zen-about.css").read_bytes())
-    # directivas: sin actualizador ni telemetria. El importador copia este archivo a engine/build/mapache
+    # directivas: sin telemetria ni paginas de Zen. El importador copia este archivo a engine/build/mapache
     (zen / "src/build/mapache").mkdir(parents=True, exist_ok=True)
     (zen / "src/build/mapache/policies.json").write_text(json.dumps(POLICIES, indent=2) + "\n")
     texts(zen / "locales")
