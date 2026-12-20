@@ -1,0 +1,228 @@
+name: Compilar Mapache para Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      lto:
+        description: "Optimizar al enlazar (mas lento)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows
+  cancel-in-progress: true
+
+env:
+  ZEN_TAG: 1.27.1b
+  ZEN_COMMIT: 74e8945911ee5bbbda32d31e25c6ca128751d024
+  SCCACHE_VERSION: 0.22.0
+  SCCACHE_SHA256: 4b3f16ecc0fb2062961848ec79443fe1a925be80b9d1f9a6985a4fbd839e357c
+  SURFER_COMPAT: x86_64
+  SURFER_PLATFORM: win32
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows:
+    name: Windows x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps:
+      - name: Liberar disco
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium /opt/microsoft /opt/google /usr/lib/jvm &
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          wait
+          sudo swapoff -a || true
+          sudo rm -f /swap-mapache && sudo fallocate -l 12G /swap-mapache && sudo chmod 600 /swap-mapache
+          sudo mkswap /swap-mapache && sudo swapon /swap-mapache
+          df -h /; free -h; nproc
+
+      - name: Descargar Mapache
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mapache
+          persist-credentials: false
+
+      - name: Descargar el codigo de Zen
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git clone --quiet --depth 1 --branch "$ZEN_TAG" https://github.com/zen-browser/desktop.git zen
+          test "$(git -C zen rev-parse HEAD)" = "$ZEN_COMMIT"
+
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: zen/.nvmrc
+
+      - name: Aplicar Mapache
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet pillow==12.0.0
+          /tmp/venv/bin/python mapache/aplicar.py fuente zen
+
+      - name: Dependencias
+        working-directory: zen
+        run: |
+          npm ci &
+          sudo apt-get -o Acquire::Retries=3 update -q
+          sudo apt-get -o Acquire::Retries=3 install -y -q python3 python3-pip python3-requests python3-toml dos2unix yasm nasm build-essential \
+            m4 uuid uuid-dev lld llvm autoconf automake bison cabextract cmake flex gawk gcc-multilib jq libbz2-dev libexpat1-dev libffi-dev \
+            libssl-dev libtool libxml2-dev msitools ninja-build p7zip-full pkg-config rsync unzip zip zlib1g-dev zstd aria2 \
+            libgtk-3-dev libdbus-1-dev libdrm-dev libasound2-dev libpulse-dev libx11-xcb-dev libxt-dev
+          wait %1
+
+      - name: sccache
+        run: |
+          f=sccache-v$SCCACHE_VERSION-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 -o /tmp/s.tgz "https://github.com/mozilla/sccache/releases/download/v$SCCACHE_VERSION/$f.tar.gz"
+          echo "$SCCACHE_SHA256  /tmp/s.tgz" | sha256sum -c
+          tar xzf /tmp/s.tgz -C /tmp && sudo install /tmp/$f/sccache /usr/local/bin/sccache
+          echo "SCCACHE_DIR=$HOME/sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_CACHE_SIZE=5G" >> "$GITHUB_ENV"
+
+      - name: Recuperar lo ya compilado
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/sccache
+          key: sccache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sccache-
+
+      - name: Rust
+        working-directory: zen
+        run: |
+          RUST=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+          test -f "$HOME/.cargo/env" || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain "$RUST"
+          . "$HOME/.cargo/env"
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+          rustup target add x86_64-pc-windows-msvc
+
+      - name: Descargar Firefox
+        working-directory: zen
+        run: |
+          npm run surfer -- ci --brand release --display-version "$ZEN_TAG"
+          npm run download
+          df -h /
+
+      - name: Recuperar herramientas de Windows
+        id: wincross
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/win-cross
+          key: win-cross-${{ env.ZEN_TAG }}
+
+      - name: Preparar herramientas de Windows
+        if: steps.wincross.outputs.cache-hit != 'true'
+        working-directory: zen/engine
+        run: |
+          mkdir -p ~/win-cross
+          aria2c -q "https://firefox-ci-tc.services.mozilla.com/api/index/v1/task/gecko.cache.level-3.toolchains.v3.linux64-wine.latest/artifacts/public/build/wine.tar.zst" -d /tmp -o wine.tar.zst
+          tar --zstd -xf /tmp/wine.tar.zst -C ~/win-cross && rm /tmp/wine.tar.zst
+          ./mach python --virtualenv build taskcluster/scripts/misc/get_vs.py build/vs/vs2026.yaml ~/win-cross/vs2026
+          chmod -R +x ~/win-cross/vs2026
+
+      - name: Guardar herramientas de Windows
+        if: steps.wincross.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/win-cross
+          key: win-cross-${{ env.ZEN_TAG }}
+
+      - name: Importar los cambios de Zen y Mapache
+        working-directory: zen
+        run: |
+          . "$HOME/.cargo/env"
+          sh scripts/fetch-site-search-dump.sh
+          npm run import -- --verbose
+          /tmp/venv/bin/python ../mapache/aplicar.py motor .
+
+      - name: Herramientas de compilacion
+        working-directory: zen
+        run: |
+          . "$HOME/.cargo/env"
+          npm run bootstrap
+          echo "export LIB=\"$(cd ~/.mozbuild/clang/lib/clang/*/lib/windows && pwd)\"" >> configs/common/mozconfig
+          V=$(cat build/windows/.windows-rs-version)
+          curl -fsSL --retry 3 "https://static.crates.io/crates/windows/windows-$V.crate" | tar xz -C engine
+          test -f "engine/windows-$V/Cargo.toml"
+          echo "export MOZ_WINDOWS_RS_DIR=$PWD/engine/windows-$V" >> configs/common/mozconfig
+          # ajustes solo nuestros: el analizador de Mozilla no hace falta y la cache va a disco
+          printf '%s\n' 'ac_add_options --disable-clang-plugin' 'ac_add_options --with-ccache=sccache' \
+            "mk_add_options 'export RUSTC_WRAPPER=sccache'" "mk_add_options 'export CCACHE_CPP2=yes'" > mozconfig
+          dos2unix -q configs/windows/mozconfig
+          df -h /
+
+      - name: Idiomas
+        working-directory: zen
+        run: sh scripts/download-language-packs.sh > /tmp/idiomas.log 2>&1 || { tail -50 /tmp/idiomas.log; exit 1; }
+
+      - name: Compilar
+        id: compilar
+        timeout-minutes: 285
+        working-directory: zen
+        env:
+          ZEN_CROSS_COMPILING: 1
+          ZEN_GA_DISABLE_PGO: 1
+          ZEN_RELEASE: 1
+          ZEN_DISABLE_LTO: ${{ inputs.lto && '' || '1' }}
+        run: |
+          . "$HOME/.cargo/env"
+          bash ./scripts/mar_sign.sh -i
+          ulimit -n 4096
+          npm run build
+
+      - name: Estado
+        if: always()
+        run: |
+          df -h /; free -h; sccache --show-stats || true
+
+      - name: Guardar lo compilado
+        if: always() && steps.compilar.outcome != 'skipped'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/sccache
+          key: sccache-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Empaquetar
+        working-directory: zen
+        env:
+          ZEN_CROSS_COMPILING: 1
+          ZEN_GA_DISABLE_PGO: 1
+          ZEN_RELEASE: 1
+          ZEN_DISABLE_LTO: ${{ inputs.lto && '' || '1' }}
+        run: |
+          . "$HOME/.cargo/env"
+          npm run package
+          ls -la dist
+          mkdir -p ../salida
+          mv dist/mapache-*.win64.zip ../salida/mapache-windows.zip
+          mv dist/mapache.installer.exe ../salida/mapache-instalador.exe
+
+      - name: Subir el resultado
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mapache-windows
+          path: salida
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Subir registro de configuracion si falla
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registro-fallo
+          path: |
+            zen/engine/obj-*/config.log
+            zen/engine/mozconfig
+          retention-days: 3

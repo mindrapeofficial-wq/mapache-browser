@@ -1,0 +1,11 @@
+/* "Acerca de" de Mapache. Licencia MPL 2.0: https://mozilla.org/MPL/2.0/ */
+#aboutDialogContainer {
+  background: linear-gradient(150deg, #fff, #ead2ff);
+  color: #390348;
+  color-scheme: light;
+}
+#aboutDialogContainer .text-link, #aboutDialogContainer label[is="text-link"] { color: #6a0be0; }
+#bottomBox { background-color: #7a12fc1c; padding: 15px 10px; }
+#rightBox { background-size: auto 44px; margin-inline: 30px; padding-top: 64px; }
+/* Textos y donaciones de Zen/Mozilla: no son de Mapache */
+#communityDesc, #contributeDesc { display: none; }

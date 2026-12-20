@@ -1,0 +1,5 @@
+
+/* Mapache: fuera donaciones, incidencias y privacidad de Zen; no son nuestras */
+:root { background: linear-gradient(170deg, #fff, #ead2ff) !important; color-scheme: light !important; --zen-about-text-color: #390348; --zen-about-muted-color: #390348c4; }
+#zen-about-links, #zen-about-legal a[data-l10n-id="zen-about-privacy"], #zen-about-update { display: none !important; }
+#zen-about-logo { width: 128px; height: 128px; }

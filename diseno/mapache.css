@@ -1,0 +1,143 @@
+/* Diseno propio de Mapache. Licencia MPL 2.0: https://mozilla.org/MPL/2.0/ */
+:root {
+  --mapache-violeta: #7a12fc;
+  --mapache-orquidea: #ce75fb;
+  --mapache-lila: #dbb6f9;
+  --mapache-ciruela: #390348;
+}
+
+/* Fondo en movimiento: solo degradados y transform, sin filtros pesados */
+.mapache-aurora {
+  overflow: hidden;
+  background: linear-gradient(145deg, #b45cf6, #7a12fc 48%, #4a0a8f);
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -45%;
+    background:
+      radial-gradient(closest-side at 32% 38%, #f0c9ffcc, transparent 62%),
+      radial-gradient(closest-side at 70% 64%, #4c00d8cc, transparent 66%);
+    animation: mapache-deriva 22s ease-in-out infinite alternate;
+  }
+  &::after {
+    background: radial-gradient(closest-side at 64% 30%, #d77bffaa, transparent 58%);
+    animation-duration: 31s;
+    animation-direction: alternate-reverse;
+  }
+}
+@keyframes mapache-deriva {
+  from { transform: translate(-9%, -6%) rotate(0deg); }
+  to { transform: translate(10%, 8%) rotate(24deg); }
+}
+
+/* Bienvenida */
+#zen-welcome-start #mapache-bienvenida-logo {
+  width: 210px;
+  height: 210px;
+  margin-bottom: 26px;
+  background: radial-gradient(closest-side, #fff 30%, #f3e4ffcc 62%, transparent);
+  animation: mapache-asoma 0.9s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+@keyframes mapache-asoma {
+  from { opacity: 0; transform: translateY(60px) scale(0.7) rotate(-14deg); }
+}
+#zen-welcome-start #zen-welcome-start-button {
+  background: var(--mapache-ciruela) !important;
+}
+
+/* Pagina de inicio: se ve cuando no hay ninguna pestana abierta */
+#mapache-inicio { display: none; }
+:root[zen-has-empty-tab="true"]:not([zen-welcome-stage], [zen-little-window], [chromehidden~="toolbar"]) #mapache-inicio {
+  display: flex;
+}
+#tabbrowser-tabbox:has(> #mapache-inicio) { position: relative; }
+#mapache-inicio {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  border-radius: var(--zen-webview-border-radius, var(--zen-native-inner-radius, 8px));
+  color-scheme: var(--toolbar-color-scheme, light dark);
+  color: light-dark(#390348, #f5eaff);
+  background:
+    radial-gradient(60% 55% at 50% 30%, light-dark(#e9ccff, #6d22b8), transparent),
+    light-dark(#f8f1ff, #1d0629);
+
+  & .mi-logo {
+    width: 148px;
+    height: 148px;
+    background: radial-gradient(closest-side, #fff 25%, light-dark(#fff9, #e9d0ffbb) 62%, transparent);
+    animation: mapache-flota 7s ease-in-out infinite;
+  }
+  & h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
+  & p { margin: -10px 0 0; font-size: 15px; opacity: 0.78; }
+  & button {
+    appearance: none;
+    border: 0;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  & button:focus-visible { outline: 2px solid light-dark(#7a12fc, #dbb6f9); outline-offset: 3px; }
+  & .mi-buscar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    width: min(560px, 82%);
+    min-height: 52px;
+    margin-top: 10px;
+    padding: 0 20px;
+    border-radius: 26px;
+    font-size: 16px;
+    color: light-dark(#5c3570, #e6d2f7);
+    background: light-dark(#fff, #ffffff1c);
+    box-shadow: 0 8px 28px light-dark(#7a12fc26, #0005);
+    transition: box-shadow 0.15s, background 0.15s;
+    &::before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      background: url(chrome://global/skin/icons/search-glass.svg) center / contain no-repeat;
+      -moz-context-properties: fill;
+      fill: currentColor;
+    }
+    &:hover { background: light-dark(#fff, #ffffff2b); box-shadow: 0 10px 34px light-dark(#7a12fc40, #0007); }
+  }
+  & .mi-accesos { display: flex; gap: 14px; margin-top: 8px; }
+  & .mi-acceso {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 9px;
+    width: 112px;
+    padding: 14px 6px 12px;
+    border-radius: 18px;
+    font-size: 13px;
+    font-weight: 600;
+    background: none;
+    transition: background 0.15s;
+    & img { width: 52px; height: 52px; border-radius: 14px; }
+    &:hover { background: light-dark(#7a12fc17, #ffffff17); }
+  }
+  @media (max-height: 620px) { & .mi-logo { width: 92px; height: 92px; } gap: 10px; }
+}
+@keyframes mapache-flota { 50% { transform: translateY(-7px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mapache-aurora::before, .mapache-aurora::after, #mapache-bienvenida-logo, #mapache-inicio .mi-logo { animation: none !important; }
+}
+
+/* Tapa el blanco de la pagina vacia que asomaba por las esquinas */
+:root[zen-has-empty-tab="true"]:not([zen-welcome-stage], [zen-little-window]) #tabbrowser-tabpanels .browserSidebarContainer.deck-selected .browserContainer { opacity: 0; }
+
+/* Con la barra flotante abierta, lo que queda detras se desvanece */
+#mapache-inicio > * { transition: opacity 0.15s; }
+:root:has(#urlbar[zen-floating-urlbar="true"]) #mapache-inicio > :not(.mi-accesos) { opacity: 0; }
