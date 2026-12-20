@@ -16,8 +16,9 @@ t = re.sub(r'URL="[^"]*"', f'URL="{base}/windows.mar"', t); t = re.sub(r'buildID
 t = re.sub(r'hashValue="[^"]*"', f'hashValue="{hashlib.sha512(raw).hexdigest()}"', t); t = re.sub(r' size="\d+"', f' size="{len(raw)}"', t)
 (web / "update.xml").write_text(t, "utf8")
 # la copia vieja: un archivo cambiado que la actualizacion tiene que reponer
-mark = old / "dependentlibs.list"; good = mark.read_bytes(); mark.write_bytes(good + b"\n")
-pol = old / "distribution/policies.json"; p = json.loads(pol.read_text()); p["policies"]["AppUpdateURL"] = base + "/update.xml"; pol.write_text(json.dumps(p))
+mark = old / "browser/confused_fox.pdf"; good = mark.read_bytes(); mark.unlink()  # la actualizacion tiene que devolverlo
+pol = old / "distribution/policies.json"; pol.parent.mkdir(exist_ok=True)
+pol.write_text(json.dumps({"policies": {"AppUpdateURL": base + "/update.xml"}}))  # solo en esta copia de prueba
 with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
 (prof / "user.js").write_text(f'user_pref("marionette.port",{port});user_pref("remote.prefs.recommended",false);user_pref("app.update.disabledForTesting",false);'
     'user_pref("app.update.log",true);user_pref("app.update.staging.enabled",true);user_pref("browser.shell.checkDefaultBrowser",false);\n')
@@ -62,7 +63,7 @@ try:
     info = cmd("WebDriver:ExecuteScript", {"args": [], "script": """const m=Cc['@mozilla.org/updates/update-manager;1'].getService(Ci.nsIUpdateManager);
       return (async()=>{let h=[];try{h=await m.getHistory()}catch(e){h=[String(e)]}return h.slice(0,2).map(x=>x.state?[x.state,x.errorCode,x.statusText]:x)})()"""})["value"]
     print("historial:", info); cmd("Marionette:Quit", {"flags": ["eForceQuit"]}); proc.wait(60)
-    updated = mark.read_bytes() == good
+    updated = mark.exists() and mark.read_bytes() == good
     print("archivo repuesto por la actualizacion:", updated)
     ok = updated != reject
     print("PRUEBA", "SUPERADA" if ok else "FALLIDA", "(se esperaba rechazo)" if reject else ""); sys.exit(0 if ok else 1)
