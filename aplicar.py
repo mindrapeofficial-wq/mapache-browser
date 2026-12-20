@@ -101,7 +101,8 @@ def branding(d):
     for f, n in (("about-logo.png", 512), ("about-logo@2x.png", 1024), ("about-logo-private.png", 192), ("about-logo-private@2x.png", 384)):
         (c / f).write_bytes(png(n))
     on_canvas(300, 236, 220).save(c / "about.png")
-    (c / "about-logo.svg").write_bytes(svg_image(png(512), 512))
+    for f in ("about-logo.svg", "about-logo-private.svg"):
+        (c / f).write_bytes(svg_image(png(512), 512))
     (c / "about-wordmark.svg").write_bytes(wordmark(DARK))
     (c / "firefox-wordmark.svg").write_bytes(wordmark(f"context-fill {DARK}"))
     shutil.copy(ROOT / "diseno/aboutDialog.css", c / "aboutDialog.css")
