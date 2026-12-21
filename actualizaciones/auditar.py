@@ -2,7 +2,7 @@
   python auditar.py <carpeta de Mapache (la de mapache.exe)>
 Mira: textos de la interfaz en todos los idiomas, enlaces y servidores de Zen, y el instalador.
 No cuenta lo que nadie ve: nombres internos del codigo (zen.*, ZenSpaces...), comentarios con
-numeros de incidencia y la pagina de licencias, que por ley tiene que seguir nombrando el origen.
+numeros de incidencia la pagina de licencias y about:buildconfig, que dicen de que codigo sale.
 Sale con error si encuentra algo. Licencia MPL 2.0."""
 import re, sys, zipfile
 from pathlib import Path
@@ -16,7 +16,8 @@ problems = []
 for omni in (app / "omni.ja", app / "browser/omni.ja"):
     with zipfile.ZipFile(omni) as z:
         for name in z.namelist():
-            if name.endswith("/") or "license" in name.lower(): continue
+            # licencias y about:buildconfig: dicen de que codigo exacto sale Mapache, como pide la licencia MPL
+            if name.endswith("/") or "license" in name.lower() or name.endswith("buildconfig.html"): continue
             data = z.read(name)
             for m in WEB_ZEN.finditer(data):
                 if CODE_REF.search(m.group()): continue
