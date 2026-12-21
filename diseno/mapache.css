@@ -141,3 +141,6 @@
 /* Con la barra flotante abierta, lo que queda detras se desvanece */
 #mapache-inicio > * { transition: opacity 0.15s; }
 :root:has(#urlbar[zen-floating-urlbar="true"]) #mapache-inicio > :not(.mi-accesos) { opacity: 0; }
+
+/* Mapache: sin compartir mejoras en el servidor de Zen */
+#zen-boost-share { display: none !important; }

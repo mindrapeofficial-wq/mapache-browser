@@ -94,10 +94,9 @@ def branding(d):
     on_canvas(1024, 1024, 1024).save(d / "firefox.icns")
     for f in ("Assets.car", "MacOSInstaller.svg"):  # solo macOS, llevan la marca de Zen
         (d / f).unlink(missing_ok=True)
-    purple = tuple(int(DARK[i:i + 2], 16) for i in (1, 3, 5)) + (255,)
-    on_canvas(164, 314, 130, purple).convert("RGB").save(d / "wizWatermark.bmp")
+    shutil.copy(ROOT / "marca/instalador-lateral.bmp", d / "wizWatermark.bmp")
     for f in ("wizHeader.bmp", "wizHeaderRTL.bmp"):
-        on_canvas(150, 57, 50, (255, 255, 255, 255)).convert("RGB").save(d / f)
+        shutil.copy(ROOT / "marca/instalador-cabecera.bmp", d / f)
     c = d / "content"
     for f, n in (("about-logo.png", 512), ("about-logo@2x.png", 1024), ("about-logo-private.png", 192), ("about-logo-private@2x.png", 384)):
         (c / f).write_bytes(png(n))
@@ -117,8 +116,9 @@ def texts(locales):
         old = f.read_bytes().decode("utf8").replace("\r\n", "\n")
         new = "\n".join(l if l.startswith("#") else re.sub(r"(?<![A-Za-z0-9_])Zen(?: Browser|ist|is|in|ie|i)?(?![A-Za-z0-9_])", NAME, l) for l in old.split("\n"))
         if f.name == "zen-about.ftl":
-            txt = "Basado en {} y Mozilla Firefox. Sin afiliación con ellos." if lang.startswith("es") else "Based on {} and Mozilla Firefox. Not affiliated with them."
-            txt = "zen-about-community = " + txt.format('<a data-l10n-name="github-link">Zen Browser</a>')
+            txt = ("Código abierto y gratuito, basado en Mozilla Firefox. <a data-l10n-name=\"github-link\">Ver el código</a>" if lang.startswith("es")
+                   else "Free and open source, based on Mozilla Firefox. <a data-l10n-name=\"github-link\">View the source</a>")
+            txt = "zen-about-community = " + txt
             new, n = re.subn(r"(?m)^zen-about-community\s*=.*(?:\n[ \t]+.*)*", lambda m: txt, new)
             if n != 1: raise SystemExit(f"Zen ha cambiado: falta zen-about-community en {f}")
         if f.name == "zen-welcome.ftl":
@@ -193,14 +193,40 @@ def fuente(zen):
          ("gZenFolders.createFolder(tabsToGroup", "tabsToGroup.length && gZenFolders.createFolder(tabsToGroup"), ('label: "zen basics"', f'label: "{NAME}"'))
     with open(src / "about/zen-about.css", "ab") as f:
         f.write(b"\n" + (ROOT / "diseno/zen-about.css").read_bytes())
+    sin_zen(zen)
     texts(zen / "locales")
     print("fuente: listo")
+
+
+def sin_zen(zen):
+    """Ningun enlace ni servicio de Zen: donaciones, tienda de mods, compartir, documentacion, Acerca de."""
+    src, nada = zen / "src/zen", f"https://{UPDATES}"
+    edit(src / "about/zen-about.inc.xhtml", ('href="https://github.com/zen-browser/desktop"/>', f'href="{WEB}"/>'),
+         ('          <html:a id="zen-about-donate" href="https://www.zen-browser.app/donate" data-l10n-id="zen-about-donate"/>\n', ""),
+         ('href="https://github.com/zen-browser/desktop/issues"', f'href="{WEB}/issues"'),
+         ('          <html:a href="https://www.zen-browser.app/privacy-policy/" data-l10n-id="zen-about-privacy"/>\n', ""))
+    edit(src / "common/modules/ZenUpdates.mjs", ('      {\n        url: "https://www.zen-browser.app/donate",\n        l10nId: "zen-sidebar-notification-donate",\n'
+         '        icon: "chrome://browser/skin/zen-icons/heart-circle-fill.svg",\n      },\n', ""))
+    edit(src / "library/ZenLibrary.mjs", ('      {\n        image: "chrome://browser/skin/zen-icons/heart-circle-fill.svg",\n        l10nId: "library-footer-donate-button",\n'
+         '        command: () => {\n          window.openTrustedLinkIn("https://www.zen-browser.app/donate", "tab");\n          ZenLibrary.animateProgress(0);\n        },\n      },\n', ""))
+    edit(src / "settings/sidebar.inc.xhtml", ('        <html:button class="zen-settings-category" data-action="open-donate">\n          <html:img src="chrome://browser/skin/zen-icons/heart.svg" alt=""/>\n'
+         '          <html:span data-l10n-id="zen-settings-window-link-donate"/>\n        </html:button>\n', ""))
+    edit(src / "settings/ZenSettingsWindow.mjs", ('"https://www.zen-browser.app/donate"', f'"{WEB}"'))
+    sub(zen / "src/browser/components/preferences/zenMarketplace.inc.xhtml", r'\s*<html:a id="zenThemeMarketplaceLink"[^>]*/>', "")
+    edit(zen / "src/docshell/base/nsAboutRedirector-cpp.patch", ('"https://zen-browser.app/about/"', f'"{WEB}"'))
+    edit(src / "common/sys/ZenUIMigration.sys.mjs", ('"https://docs.zen-browser.app/user-manual/window-sync"', f'"{WEB}"'))
+    edit(src / "integrations/ZenIntegrationsUI.sys.mjs", ('"https://links.zen-browser.app/integration-feedback"', f'"{WEB}/issues"'))
+    edit(src / "library/sections/ZenLibrarySpaceRoutingSection.mjs", ('? "zen-browser\\\\.app"', '? "fluxplayable\\\\.com"'), (': "zen-browser.app"', ': "fluxplayable.com"'))
+    edit(src / "mods/ZenMods.mjs", ("https://zen-browser.github.io/theme-store/themes/", f"{nada}/mods/"))
+    edit(zen / "prefs/zen/mods.yaml", ('value: "https://zen-browser.app/*"', f'value: "{nada}/mods/*"'))  # la web de Zen no instala mods
+    edit(zen / "prefs/zen/share.yaml", ('value: "https://share.zen-browser.app"', f'value: "{nada}/share"'))  # nada se sube a Zen
 
 
 def motor(zen):
     e = zen / "engine"
     b = e / "browser/branding/release"
-    note = f"{NAME} is based on Zen Browser and Mozilla Firefox (MPL 2.0 license). It is not affiliated with or endorsed by either of them."
+    note = f"{NAME} is based on Mozilla Firefox (MPL 2.0 license). It is not affiliated with or endorsed by Mozilla."
+    edit(e / "browser/installer/windows/app.tag", ('Title="Mozilla Firefox"', f'Title="{NAME}"'))
     sub(b / "locales/en-US/brand.ftl", r"(?m)^trademarkInfo = .*$", f"trademarkInfo = {note}")
     sub(b / "pref/firefox-branding.js", r'"https://(?:www\.)?zen-browser\.app/[^"]*"', '""', 5)
     sub(b / "branding.nsi", r'"https://(?:zen-browser\.app|github\.com/zen-browser/desktop)[^"]*"', f'"{WEB}"', 4)
