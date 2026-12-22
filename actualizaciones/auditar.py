@@ -28,6 +28,8 @@ for omni in (app / "omni.ja", app / "browser/omni.ja"):
                     if TEXT.search(line.split("=", 1)[-1]) and not re.match(r"\s*-?zen-", line.split("=", 1)[-1].strip()):
                         problems.append(f"{name}:{i}: texto «{line.strip()[:100]}»")
 
+if not (app / "distribution/extensions/uBlock0@raymondhill.net.xpi").exists(): problems.append("falta el bloqueador de anuncios (uBlock Origin)")
+
 ini = (app / "application.ini").read_text("utf8", "replace")
 for key in ("Name", "RemotingName", "Profile"):
     v = re.search(rf"(?m)^{key}=(.*)$", ini)
@@ -35,5 +37,5 @@ for key in ("Name", "RemotingName", "Profile"):
 if re.search(r"(?m)^URL=.*zen", ini): problems.append("application.ini: actualizaciones de Zen")
 
 for p in problems[:200]: print(p)
-print(f"\n{len(problems)} rastros de Zen" if problems else "Sin rastros de Zen a la vista")
+print(f"\n{len(problems)} problemas" if problems else "Sin rastros de Zen a la vista")
 sys.exit(1 if problems else 0)

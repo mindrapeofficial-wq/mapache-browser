@@ -68,7 +68,11 @@ herramientas() {
 idiomas() { cd zen; sh scripts/download-language-packs.sh > ../idiomas.log 2>&1 || { tail -50 ../idiomas.log; exit 1; }; }
 compilar() { cd zen; [ -f ../hecho/cert ] || { bash scripts/mar_sign.sh -i; touch ../hecho/cert; }; ulimit -n 4096; npm run build; }
 empaquetar() {
-  cd zen; npm run package; ls -la dist; mkdir -p ../salida
+  cd zen
+  # bloqueador de anuncios incluido: el manifiesto de Firefox ya empaqueta distribution/*
+  for d in engine/obj-*/dist/bin; do install -Dm644 -t "$d/distribution/extensions" ../mapache/complementos/*.xpi; done
+  npm run package; ls -la dist; mkdir -p ../salida
+  unzip -l dist/mapache-*.win64.zip | grep -q 'distribution/extensions/uBlock0' || { echo "falta el bloqueador en el paquete"; exit 1; }
   cp dist/mapache-*.win64.zip ../salida/mapache-windows.zip; cp dist/mapache.installer.exe ../salida/mapache-instalador.exe
   cd ../salida; sha256sum * > SHA256SUMS
 }
